@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>簡易書店 + 購物車（舊版：本地 JSON）</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f6f6f6; }
+    header {
+      background: #333; color: #fff; padding: 10px 20px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 10;
+    }
+    .logo { font-size: 18px; }
+    .cart-button {
+      cursor: pointer; background: #e67e22; padding: 6px 12px;
+      border-radius: 20px; font-size: 14px; display: flex; gap: 6px; align-items: center;
+    }
+    .cart-count {
+      background: #fff; color: #e67e22; border-radius: 999px;
+      padding: 2px 8px; font-weight: bold; font-size: 12px;
+    }
+    .container {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 20px; padding: 20px;
+    }
+    .card {
+      background: white; border-radius: 10px; padding: 15px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      transition: 0.2s; display: flex; flex-direction: column; height: 100%;
+    }
+    .card:hover { transform: translateY(-5px); }
+    .card img { width: 100%; border-radius: 8px; }
+    .title { margin: 10px 0 4px; font-weight: bold; font-size: 16px; }
+    .author { font-size: 13px; color: #666; margin-bottom: 6px; }
+    .price { color: #e67e22; font-size: 18px; margin-bottom: 10px; }
+    .card button {
+      background: #3498db; color: white; border: none;
+      padding: 10px 15px; border-radius: 5px; cursor: pointer;
+      width: 100%; margin-top: auto;
+    }
+    .card button:hover { background: #2980b9; }
+    .cart-panel {
+      position: fixed; top: 60px; right: 20px; width: 280px; max-height: 60vh;
+      background: white; border-radius: 10px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+      padding: 12px; display: none; flex-direction: column; z-index: 20;
+    }
+    .cart-panel h3 { margin: 0 0 8px; font-size: 16px;
+      border-bottom: 1px solid #eee; padding-bottom: 6px;
+    }
+    .cart-items { flex: 1; overflow-y: auto; margin-bottom: 8px; }
+    .cart-item {
+      display: flex; justify-content: space-between;
+      align-items: center; margin-bottom: 6px; font-size: 13px;
+    }
+    .cart-item-info { display: flex; flex-direction: column; }
+    .cart-item-title { font-weight: bold; }
+    .cart-item-qty { color: #888; font-size: 12px; }
+    .cart-item button {
+      background: #e74c3c; border: none; border-radius: 4px;
+      color: #fff; padding: 4px 6px; font-size: 12px; cursor: pointer;
+    }
+    .cart-item button:hover { background: #c0392b; }
+    .cart-footer {
+      border-top: 1px solid #eee; padding-top: 6px;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 14px;
+    }
+    .empty-text { font-size: 13px; color: #777; text-align: center; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">📚 我的簡易書店（舊版：本地 JSON）</div>
+    <div class="cart-button" id="cart-toggle">
+      🛒 購物車
+      <span class="cart-count" id="cart-count">0</span>
+    </div>
+  </header>
+
+  <div class="container" id="product-list"></div>
+
+  <div class="cart-panel" id="cart-panel">
+    <h3>購物車</h3>
+    <div class="cart-items" id="cart-items"></div>
+    <div class="cart-footer">
+      <span>總金額：</span>
+      <span>$<span id="cart-total">0</span></span>
+    </div>
+  </div>
+
+  <script>
+    // 🔴 舊版：書籍資料寫死在前端（本地 JSON）
+    const books = [
+      { id: 1, title: "JavaScript 入門", author: "小明", price: 350, image: "https://picsum.photos/300/200?random=1" },
+      { id: 2, title: "Python 從零開始", author: "小華", price: 420, image: "https://picsum.photos/300/200?random=2" },
+      { id: 3, title: "HTML + CSS 網頁製作", author: "小美", price: 280, image: "https://picsum.photos/300/200?random=3" }
+    ];
+
+    let cart = [];
+
+    function renderProducts() {
+      const container = document.getElementById("product-list");
+      container.innerHTML = "";
+      books.forEach(book => {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <img src="${book.image}" alt="${book.title}" />
+          <div class="title">${book.title}</div>
+          <div class="author">${book.author}</div>
+          <div class="price">$${book.price}</div>
+        `;
+        const btn = document.createElement("button");
+        btn.textContent = "加入購物車";
+        btn.addEventListener("click", () => addToCart(book.id));
+        card.appendChild(btn);
+        container.appendChild(card);
+      });
+    }
+
+    function addToCart(bookId) {
+      const book = books.find(b => b.id === bookId);
+      if (!book) return;
+      const existing = cart.find(item => item.id === bookId);
+      if (existing) {
+        existing.qty += 1;
+      } else {
+        cart.push({ id: book.id, title: book.title, price: book.price, qty: 1 });
+      }
+      updateCartUI();
+    }
+
+    function removeFromCart(bookId) {
+      cart = cart.filter(item => item.id !== bookId);
+      updateCartUI();
+    }
+
+    function updateCartUI() {
+      const countEl = document.getElementById("cart-count");
+      const itemsEl = document.getElementById("cart-items");
+      const totalEl = document.getElementById("cart-total");
+
+      const totalCount = cart.reduce((sum, item) => sum + item.qty, 0);
+      const totalPrice = cart.reduce((sum, item) => sum + item.qty * item.price, 0);
+
+      countEl.textContent = totalCount;
+      totalEl.textContent = totalPrice.toLocaleString();
+
+      itemsEl.innerHTML = "";
+
+      if (cart.length === 0) {
+        itemsEl.innerHTML = `<div class="empty-text">購物車是空的</div>`;
+        return;
+      }
+
+      cart.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "cart-item";
+
+        const info = document.createElement("div");
+        info.className = "cart-item-info";
+        info.innerHTML = `
+          <span class="cart-item-title">${item.title}</span>
+          <span class="cart-item-qty">x ${item.qty}，小計 $${item.price * item.qty}</span>
+        `;
+
+        const btn = document.createElement("button");
+        btn.textContent = "刪除";
+        btn.addEventListener("click", () => removeFromCart(item.id));
+
+        row.appendChild(info);
+        row.appendChild(btn);
+        itemsEl.appendChild(row);
+      });
+    }
+
+    function toggleCartPanel() {
+      const panel = document.getElementById("cart-panel");
+      panel.style.display = (panel.style.display === "flex") ? "none" : "flex";
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      renderProducts();
+      updateCartUI();
+      document.getElementById("cart-toggle").addEventListener("click", toggleCartPanel);
+    });
+  </script>
+</body>
+</html>
